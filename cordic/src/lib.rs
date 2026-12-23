@@ -98,13 +98,14 @@ pub fn asin<T: CordicNumber>(mut val: T) -> T {
     let niter = T::num_fract_bits();
 
     for j in 0..niter {
-        let sign_x = if z.0 < T::zero() { -T::one() } else { T::one() };
-        let sigma = if z.1 <= val { sign_x } else { -sign_x };
-        let rotate = |(x, y)| (x - ((y >> j) * sigma), y + ((x >> j) * sigma));
+        // The rotation direction is +1 or -1, so negate instead of multiplying by it.
+        let positive = (z.0 >= T::zero()) == (z.1 <= val);
+        let signed = |v: T| if positive { v } else { -v };
+        let rotate = |(x, y): (T, T)| (x - signed(y >> j), y + signed(x >> j));
         z = rotate(rotate(z));
 
         let angle = T::from_u0f64(lookup_table(ATAN_TABLE, j));
-        theta = theta + ((angle + angle) * sigma);
+        theta = theta + signed(angle + angle);
         // `j + j` can reach the bit width of `T`, so shift by `j` twice.
         val = val + (val >> j >> j);
     }
