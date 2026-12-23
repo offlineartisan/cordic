@@ -16,6 +16,9 @@ use core::convert::TryInto;
 const ATAN_TABLE: &[u8] = include_bytes!("tables/cordic_atan.table");
 const EXP_MINUS_ONE_TABLE: &[u8] = include_bytes!("tables/cordic_exp_minus_one.table");
 
+// The CORDIC loops are generic, so callers' crates compile them. Without `#[inline]`
+// each iteration calls back into this crate, unless the build uses LTO.
+#[inline]
 fn lookup_table(table: &[u8], index: u8) -> U0F64 {
     let i = index as usize * 8;
     U0F64::from_bits(u64::from_le_bytes(table[i..(i + 8)].try_into().unwrap()))
