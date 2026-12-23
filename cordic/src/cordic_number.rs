@@ -31,6 +31,11 @@ pub trait CordicNumber:
     fn frac_pi_2() -> Self;
     fn pi() -> Self;
     fn e() -> Self;
+    /// `1 / gain`, the value `sin_cos` starts its rotation from.
+    #[doc(hidden)]
+    fn inv_gain() -> Self {
+        Self::one() / crate::gain_cordic()
+    }
     fn from_u0f64(val: U0F64) -> Self;
     fn num_fract_bits() -> u8;
     fn num_bits() -> u8;
@@ -76,6 +81,11 @@ where
     #[inline(always)]
     fn e() -> Self {
         Self::E
+    }
+
+    #[inline(always)]
+    fn inv_gain() -> Self {
+        crate::tabled_inv_gain()
     }
 
     #[inline(always)]
@@ -133,6 +143,11 @@ where
     }
 
     #[inline(always)]
+    fn inv_gain() -> Self {
+        crate::tabled_inv_gain()
+    }
+
+    #[inline(always)]
     fn from_u0f64(val: U0F64) -> Self {
         val.to_num()
     }
@@ -187,6 +202,11 @@ where
     }
 
     #[inline(always)]
+    fn inv_gain() -> Self {
+        crate::tabled_inv_gain()
+    }
+
+    #[inline(always)]
     fn from_u0f64(val: U0F64) -> Self {
         val.to_num()
     }
@@ -238,6 +258,11 @@ where
     #[inline(always)]
     fn e() -> Self {
         Self::E
+    }
+
+    #[inline(always)]
+    fn inv_gain() -> Self {
+        crate::tabled_inv_gain()
     }
 
     #[inline(always)]
