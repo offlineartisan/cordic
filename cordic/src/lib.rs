@@ -47,6 +47,63 @@ fn gain_cordic<T: CordicNumber>() -> T {
     cordic_circular(T::one(), T::zero(), T::zero(), -T::one()).0
 }
 
+/// `1 / gain` for each fraction bit count of the `fixed` types, as `U0F64` bits.
+const INV_GAIN: [u64; 62] = inv_gain_table();
+
+/// Runs the rotation of `gain_cordic` on raw bits at compile time, with the same
+/// truncations. The values stay below 2, so the result does not depend on the width.
+const fn inv_gain_table() -> [u64; 62] {
+    let mut table = [0; 62];
+    let mut f = 2;
+
+    while f < 62 {
+        let (mut x, mut y, mut z) = (1i64 << f, 0i64, 0i64);
+        let mut i = 0;
+
+        while i < f {
+            let j = i * 8;
+            let atan = u64::from_le_bytes([
+                ATAN_TABLE[j],
+                ATAN_TABLE[j + 1],
+                ATAN_TABLE[j + 2],
+                ATAN_TABLE[j + 3],
+                ATAN_TABLE[j + 4],
+                ATAN_TABLE[j + 5],
+                ATAN_TABLE[j + 6],
+                ATAN_TABLE[j + 7],
+            ]);
+            let atan = (atan >> (64 - f)) as i64;
+            let (dx, dy) = (x >> i, y >> i);
+
+            if z >= 0 {
+                x -= dy;
+                y += dx;
+                z -= atan;
+            } else {
+                x += dy;
+                y -= dx;
+                z += atan;
+            }
+
+            i += 1;
+        }
+
+        let inv = (1i128 << (2 * f)) / x as i128;
+        table[f] = (inv as u64) << (64 - f);
+        f += 1;
+    }
+
+    table
+}
+
+fn tabled_inv_gain<T: CordicNumber>() -> T {
+    match T::num_fract_bits() {
+        // `1 / gain` is one here, which `U0F64` cannot hold.
+        0 | 1 => T::one(),
+        f => T::from_u0f64(U0F64::from_bits(INV_GAIN[usize::from(f)])),
+    }
+}
+
 /// Compute simultaneously the sinus and cosine of the given fixed-point number.
 pub fn sin_cos<T: CordicNumber>(mut angle: T) -> (T, T) {
     let mut negative = false;
@@ -61,8 +118,7 @@ pub fn sin_cos<T: CordicNumber>(mut angle: T) -> (T, T) {
         negative = !negative;
     }
 
-    let inv_gain = T::one() / gain_cordic(); // FIXME: precompute this.
-    let res = cordic_circular(inv_gain, T::zero(), angle, -T::one());
+    let res = cordic_circular(T::inv_gain(), T::zero(), angle, -T::one());
 
     if negative {
         (-res.1, -res.0)
@@ -253,6 +309,34 @@ mod tests {
                 input, computed, expected
             );
         }
+    }
+
+    // The table must hold `one / gain` as each type computes it.
+    #[test]
+    fn test_inv_gain_table() {
+        use fixed::types::extra::*;
+        use fixed::{FixedI16, FixedI32, FixedI64, FixedI8};
+
+        fn check<T: CordicNumber + core::fmt::Debug>() {
+            assert_eq!(T::inv_gain(), T::one() / gain_cordic());
+        }
+
+        macro_rules! check_all(
+            ($t: ident: $($fract: ty),*) => {
+                $(check::<$t<$fract>>();)*
+            }
+        );
+
+        check_all!(FixedI8: U0, U1, U2, U3, U4, U5);
+        check_all!(FixedI16: U0, U1, U2, U3, U4, U5, U6, U7, U8, U9, U10, U11, U12, U13);
+        check_all!(FixedI32: U0, U1, U2, U3, U4, U5, U6, U7, U8, U9, U10, U11, U12, U13, U14);
+        check_all!(FixedI32: U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U25, U26, U27);
+        check_all!(FixedI32: U28, U29);
+        check_all!(FixedI64: U0, U1, U2, U3, U4, U5, U6, U7, U8, U9, U10, U11, U12, U13, U14);
+        check_all!(FixedI64: U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U25, U26, U27);
+        check_all!(FixedI64: U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U38, U39, U40);
+        check_all!(FixedI64: U41, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53);
+        check_all!(FixedI64: U54, U55, U56, U57, U58, U59, U60, U61);
     }
 
     macro_rules! test_trig(
